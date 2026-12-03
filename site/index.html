@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ShelfSync {{VERSION}}, tester builds</title>
+<meta name="description" content="Install ShelfSync, a reader for the books already on your own computers and phone." />
+<meta name="theme-color" content="#1f2a36" />
+<link rel="icon" href="icon.png" />
+<style>
+@font-face { font-family: 'Literata'; src: url(fonts/literata-latin-opsz-normal.woff2) format('woff2'); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: 'Literata'; src: url(fonts/literata-latin-opsz-italic.woff2) format('woff2'); font-weight: 200 900; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url(fonts/atkinson-hyperlegible-next-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url(fonts/atkinson-hyperlegible-next-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+
+:root {
+  --bg: #e9ebe4; --fg: #1f2a36; --muted: #5a6470; --line: #d3d8ce; --card: #f3f4ef;
+  --ribbon: #a8283d; --ribbon-fg: #fff; --gilt: #e5d49c;
+  --book: 'Literata', Georgia, serif; --ui: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121820; --fg: #e4e6e1; --muted: #97a0aa; --line: #2a3440; --card: #19212b; --ribbon: #e0697d; --ribbon-fg: #1a0b0f; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 var(--ui); }
+a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-color: var(--ribbon); }
+:focus-visible { outline: 2px solid var(--ribbon); outline-offset: 3px; }
+h1, h2, h3 { font-family: var(--book); font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; margin: 0; }
+h1 { font-size: clamp(2.2rem, 5.5vw, 3.6rem); font-variation-settings: 'opsz' 72; max-width: 14ch; }
+h2 { font-size: 1.95rem; margin-bottom: 0.6rem; font-variation-settings: 'opsz' 48; }
+h3 { font-size: 1.25rem; margin-bottom: 0.4rem; }
+p { margin: 0 0 1em; }
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 24px; }
+.muted { color: var(--muted); }
+code { font: 0.9em ui-monospace, Menlo, monospace; background: var(--card); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
+
+/* header */
+.top { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+.mark { display: inline-flex; align-items: center; gap: 9px; font: 650 1.3rem var(--book); text-decoration: none; }
+.mark i { width: 8px; height: 24px; background: var(--ribbon); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 6px), 0 100%); }
+.top small { color: var(--muted); }
+
+/* hero: one book, three devices, three places */
+.hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; padding: 40px 0 72px; }
+.hero p.lede { font-size: 1.2rem; max-width: 34ch; margin-top: 20px; }
+.shelf { display: flex; gap: 22px; align-items: flex-end; justify-content: center; padding-bottom: 14px; border-bottom: 10px solid var(--line); }
+.book { position: relative; width: 31%; max-width: 150px; aspect-ratio: 2 / 3; border-radius: 2px 4px 4px 2px; overflow: hidden;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .2), 0 10px 22px -10px rgb(0 0 0 / .45); container-type: inline-size; }
+.book::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 7%; background: linear-gradient(90deg, rgb(0 0 0 / .3), rgb(255 255 255 / .08) 70%, rgb(0 0 0 / .12)); }
+.book .t { position: absolute; top: 18%; left: 16%; right: 24%; padding-top: .6em; border-top: 1px solid rgb(229 212 156 / .55); color: var(--gilt); font: 600 12cqi/1.15 var(--book); }
+.book .rib { position: absolute; top: -2px; right: 9%; width: 7cqi; min-width: 7px; height: var(--p); background: linear-gradient(90deg, #8e1f31, #c23a50 45%, #9d2437);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 6px), 0 100%); transform-origin: top; animation: drop 1s cubic-bezier(.2,.7,.2,1) both; }
+.book:nth-child(2) .rib { animation-delay: .12s; } .book:nth-child(3) .rib { animation-delay: .24s; }
+@keyframes drop { from { transform: scaleY(.05); } }
+@media (prefers-reduced-motion: reduce) { .book .rib { animation: none; } }
+.devices { display: flex; gap: 22px; justify-content: center; margin-top: 10px; font-size: .85rem; color: var(--muted); }
+.devices span { width: 31%; max-width: 150px; text-align: center; }
+.devices b { display: block; color: var(--fg); font-weight: 700; }
+
+/* download */
+section { padding: 64px 0; border-top: 1px solid var(--line); }
+.get { display: grid; grid-template-columns: 1fr 1.3fr; gap: 48px; }
+.primary { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--ribbon); border-radius: 4px; padding: 26px 28px; }
+.primary h3 { font-size: 1.5rem; }
+.btn { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; padding: 12px 20px; border-radius: 6px; background: var(--ribbon); color: var(--ribbon-fg); font-weight: 700; text-decoration: none; }
+.btn small { font-weight: 400; opacity: .85; }
+.primary .also { margin: 14px 0 0; font-size: .95rem; }
+.all { width: 100%; border-collapse: collapse; font-size: .98rem; }
+.all th { text-align: left; font: 600 1.05rem var(--book); padding: 14px 12px 6px 0; vertical-align: top; width: 9rem; }
+.all td { padding: 14px 0 6px; border-top: 1px solid var(--line); }
+.all tr:first-child td { border-top: 0; }
+.all th { border-top: 1px solid var(--line); } .all tr:first-child th { border-top: 0; }
+.all a { display: inline-block; margin-right: 18px; font-weight: 700; }
+.all .sz { color: var(--muted); font-weight: 400; font-size: .85rem; }
+tr.you th::after { content: ' (this device)'; font: 400 .8rem var(--ui); color: var(--muted); }
+
+/* first open */
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 20px 0 24px; border-bottom: 1px solid var(--line); }
+.tabs button { font: inherit; color: var(--muted); background: none; border: 0; padding: 10px 14px; cursor: pointer; }
+.tabs button[aria-selected='true'] { color: var(--fg); font-weight: 700; box-shadow: inset 0 -2px 0 var(--ribbon); }
+.steps { max-width: 44rem; padding-left: 1.4em; margin: 0; }
+.steps li { margin-bottom: .7em; padding-left: .3em; }
+.steps li::marker { font: 600 1rem var(--book); color: var(--ribbon); }
+.why { max-width: 44rem; font-size: .95rem; color: var(--muted); margin-top: 18px; }
+
+/* pairing */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+.notes { columns: 2 22rem; column-gap: 48px; }
+.notes p { break-inside: avoid; }
+footer { padding: 40px 0 60px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+
+@media (max-width: 800px) {
+  .hero, .get, .two { grid-template-columns: 1fr; gap: 32px; }
+  .hero { padding-top: 16px; }
+  .all th { width: auto; display: block; padding-bottom: 0; border: 0 !important; }
+  .all td { display: block; border-top: 0; padding-top: 2px; }
+  .all tr { display: block; border-top: 1px solid var(--line); padding-top: 8px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="mark" href="#"><i aria-hidden="true"></i>ShelfSync</a>
+    <small>Version {{VERSION}}, for testers</small>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>Read the books you already have, on every device you own</h1>
+      <p class="lede">ShelfSync reads the EPUBs, PDFs and comics in your own folders, and keeps your place in each one across your computer and phone. Your books stay where they are; nothing is uploaded anywhere.</p>
+    </div>
+    <div aria-hidden="true">
+      <div class="shelf">
+        <div class="book" style="background:#22344f"><span class="t">The Lighthouse Keeper</span><span class="rib" style="--p:62%"></span></div>
+        <div class="book" style="background:#24483a"><span class="t">Field Guide to Moss</span><span class="rib" style="--p:28%"></span></div>
+        <div class="book" style="background:#5e2129"><span class="t">Collected Letters</span><span class="rib" style="--p:84%"></span></div>
+      </div>
+      <div class="devices"><span><b>Page 212</b>on your phone</span><span><b>Chapter 3</b>on your laptop</span><span><b>Nearly done</b>on the desktop</span></div>
+    </div>
+  </div>
+</div>
+
+<section id="download">
+  <div class="wrap get">
+    <div>
+      <h2>Download</h2>
+      <p>Install ShelfSync on each device you read on. Start with the computer that has your books on it.</p>
+      <div class="primary" id="primary" hidden>
+        <h3 id="p-name"></h3>
+        <a class="btn" id="p-link" href="#"></a>
+        <p class="also muted" id="p-also"></p>
+      </div>
+    </div>
+    <table class="all">
+      <tr data-os="mac"><th>Mac</th><td>
+        <a href="{{FILE mac-arm64}}" data-cta="Download for Apple silicon">Apple silicon</a><span class="sz">{{SIZE mac-arm64}}</span><br />
+        <a href="{{FILE mac-x64}}" data-cta="Download for Intel">Intel</a><span class="sz">{{SIZE mac-x64}}</span>
+        <p class="muted">macOS 12 or later. Not sure which? Apple menu, About This Mac: a chip named “Apple M…” is Apple silicon.</p>
+      </td></tr>
+      <tr data-os="windows"><th>Windows</th><td>
+        <a href="{{FILE win}}" data-cta="Download the installer">Installer</a><span class="sz">{{SIZE win}}</span>
+        <p class="muted">Windows 10 or 11, 64-bit.</p>
+      </td></tr>
+      <tr data-os="android"><th>Android</th><td>
+        <a href="{{FILE android-arm64}}" data-cta="Download the app">Most phones</a><span class="sz">{{SIZE android-arm64}}</span><br />
+        <a href="{{FILE android-armv7}}">Older 32-bit phones</a><span class="sz">{{SIZE android-armv7}}</span><br />
+        <a href="{{FILE android-x86_64}}">Chromebooks and emulators</a><span class="sz">{{SIZE android-x86_64}}</span>
+        <p class="muted">Android 7 or later.</p>
+      </td></tr>
+      <tr data-os="linux"><th>Linux</th><td>
+        <a href="{{FILE linux-x64}}" data-cta="Download for x86-64">x86-64</a><span class="sz">{{SIZE linux-x64}}</span><br />
+        <a href="{{FILE linux-arm64}}">ARM64</a><span class="sz">{{SIZE linux-arm64}}</span>
+        <p class="muted">An AppImage: one file, no install.</p>
+      </td></tr>
+      <tr data-os="other"><th>iPhone and iPad</th><td>
+        <p class="muted" style="margin:0">No app yet. Open the address of one of your computers in Safari, shown in ShelfSync under Settings, This device, and pair with a code.</p>
+      </td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="first-open">
+  <div class="wrap">
+    <h2>Opening it the first time</h2>
+    <p>These test builds aren't signed with a paid developer certificate yet, so your device asks you to confirm once.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-os="mac" aria-selected="true">Mac</button>
+      <button role="tab" data-os="windows" aria-selected="false">Windows</button>
+      <button role="tab" data-os="android" aria-selected="false">Android</button>
+      <button role="tab" data-os="linux" aria-selected="false">Linux</button>
+    </div>
+    <div role="tabpanel" data-os="mac">
+      <ol class="steps">
+        <li>Open the downloaded <code>.dmg</code> and drag ShelfSync into Applications.</li>
+        <li>Open ShelfSync from Applications. macOS says it can't verify the app; click <b>Done</b>.</li>
+        <li>Open System Settings, then Privacy &amp; Security. Scroll down to the message about ShelfSync and click <b>Open Anyway</b>, then confirm with your password.</li>
+        <li>ShelfSync opens, and adds an icon to the menu bar. From then on it opens normally.</li>
+      </ol>
+    </div>
+    <div role="tabpanel" data-os="windows" hidden>
+      <ol class="steps">
+        <li>Run the downloaded installer. If Windows shows “Windows protected your PC”, click <b>More info</b>, then <b>Run anyway</b>.</li>
+        <li>Choose where to install it and finish. ShelfSync opens and adds an icon near the clock.</li>
+        <li>If Windows Firewall asks, allow ShelfSync on <b>private networks</b>, so your other devices can reach it.</li>
+      </ol>
+    </div>
+    <div role="tabpanel" data-os="android" hidden>
+      <ol class="steps">
+        <li>Open the downloaded <code>.apk</code> from your browser's downloads.</li>
+        <li>If Android asks, allow your browser to <b>install unknown apps</b>, then go back and tap Install.</li>
+        <li>If Play Protect warns about an unknown developer, tap <b>More details</b>, then <b>Install anyway</b>.</li>
+        <li>Open ShelfSync and allow access to files when it asks: that's how it reads the books in your folders.</li>
+      </ol>
+    </div>
+    <div role="tabpanel" data-os="linux" hidden>
+      <ol class="steps">
+        <li>Make the file runnable: <code>chmod +x ShelfSync-*.AppImage</code>, or tick “Allow executing” in its file properties.</li>
+        <li>Run it. If nothing happens on Ubuntu 22.04 or later, install FUSE 2 first: <code>sudo apt install libfuse2</code>.</li>
+      </ol>
+    </div>
+    <p class="why">Nothing in ShelfSync talks to the internet. Your devices only connect to each other on your home or office Wi-Fi.</p>
+  </div>
+</section>
+
+<section id="connect">
+  <div class="wrap">
+    <h2>Connect your devices</h2>
+    <div class="two">
+      <div>
+        <h3>Set up the first device</h3>
+        <ol class="steps">
+          <li>Open ShelfSync on the computer or phone that has your books.</li>
+          <li>Go to Settings, Book folders, and add the folder with your EPUBs, PDFs or comics. They appear in your library in a few seconds.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Add another device</h3>
+        <ol class="steps">
+          <li>Put both devices on the same Wi-Fi.</li>
+          <li>On the first device, open Settings and click <b>Show pairing code</b>. Note the address under This device as well.</li>
+          <li>On the new device, open Settings, Join another device's library. Enter that address and the six-digit code, then click Join.</li>
+          <li>Your books and reading places appear on the new device. Close one, open the other, and you're on the same page.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <div class="notes">
+      <p><b>Your books stay put.</b> A device reads books from another device over Wi-Fi while that device is on. To read away from home, open a book's details and choose Download for offline.</p>
+      <p><b>Closing the window doesn't stop it.</b> On a computer ShelfSync keeps running in the menu bar or tray so your other devices can reach its books. Quit it from there.</p>
+      <p><b>Any browser works too.</b> On a device without the app, open the address shown under Settings, This device, and pair it with a code.</p>
+      <p><b>Lost a phone?</b> In Settings on any other device, revoke its access, or reset the library key to make every device pair again.</p>
+      <p><b>On Android</b> you may see a notice about 16 KB page sizes on the newest phones. The app still works; it comes from a bundled component and will be fixed in a later build.</p>
+      <p><b>Something wrong?</b> Tell me what you did and what happened, and which device it was. A screenshot helps.</p>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap">ShelfSync {{VERSION}}. Test build, shared privately: please don't pass this page on.</div></footer>
+
+<script>
+(() => {
+  const ua = navigator.userAgent;
+  const os = /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'other'
+    : /Mac/.test(ua) ? 'mac' : /Win/.test(ua) ? 'windows' : /Linux|X11|CrOS/.test(ua) ? 'linux' : '';
+  const row = document.querySelector(`tr[data-os="${os}"]`);
+  // the first link for that OS is the right one for most people
+  if (row && os !== 'other') {
+    row.classList.add('you');
+    const [first, ...rest] = row.querySelectorAll('a');
+    const names = { mac: 'ShelfSync for Mac', windows: 'ShelfSync for Windows', android: 'ShelfSync for Android', linux: 'ShelfSync for Linux' };
+    document.getElementById('p-name').textContent = names[os];
+    const btn = document.getElementById('p-link');
+    btn.href = first.href;
+    const cta = (a) => `${a.dataset.cta} <small>${a.nextElementSibling?.textContent ?? ''}</small>`;
+    btn.innerHTML = cta(first);
+    if (rest.length) document.getElementById('p-also').textContent = `Also: ${rest.map((a) => a.textContent).join(', ')}, in the list.`;
+    else document.getElementById('p-also').remove();
+    document.getElementById('primary').hidden = false;
+    // Chrome can say for sure whether a Mac is Intel
+    if (os === 'mac' && navigator.userAgentData?.getHighEntropyValues) {
+      navigator.userAgentData.getHighEntropyValues(['architecture']).then((v) => {
+        if (v.architecture === 'x86') { btn.href = rest[0].href; btn.innerHTML = cta(rest[0]); document.getElementById('p-also').textContent = 'Also: Apple silicon, in the list.'; }
+      }).catch(() => {});
+    }
+  }
+  // first-open tabs
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  const show = (name) => {
+    for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.os === name));
+    for (const p of document.querySelectorAll('[role=tabpanel]')) p.hidden = p.dataset.os !== name;
+  };
+  tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.os)));
+  if (tabs.some((t) => t.dataset.os === os)) show(os);
+})();
+</script>
+</body>
+</html>

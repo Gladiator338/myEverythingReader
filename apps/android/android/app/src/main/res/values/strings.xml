@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ShelfSync</string>
+    <string name="title_activity_main">ShelfSync</string>
+    <string name="package_name">app.shelfsync.android</string>
+    <string name="custom_url_scheme">app.shelfsync.android</string>
+</resources>

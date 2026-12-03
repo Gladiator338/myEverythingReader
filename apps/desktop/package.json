@@ -1,0 +1,61 @@
+{
+  "name": "@shelfsync/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ShelfSync desktop app: hosts this computer's books and serves the reader to your other devices.",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "npm run build -w @shelfsync/ui --prefix ../.. && npm run build -w @shelfsync/server --prefix ../.. && electron .",
+    "dist": "npm run build --prefix ../.. && electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.shelfsync.desktop",
+    "productName": "ShelfSync",
+    "files": [
+      "main.mjs",
+      "preload.cjs",
+      "assets/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../../packages/server/dist",
+        "to": "node"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.books",
+      "icon": "../../packages/ui/public/icon-512.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "../../packages/ui/public/icon-512.png",
+      "category": "Office",
+      "executableName": "shelfsync"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "../../packages/ui/public/icon-512.png"
+    },
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "electronVersion": "45.6.0"
+  },
+  "author": "ShelfSync"
+}

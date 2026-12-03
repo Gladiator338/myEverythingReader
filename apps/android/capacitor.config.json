@@ -1,0 +1,19 @@
+{
+  "appId": "app.shelfsync.android",
+  "appName": "ShelfSync",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "CapacitorNodeJS": {
+      "nodeDir": "nodejs",
+      "startMode": "manual"
+    }
+  },
+  "loggingBehavior": "none"
+}
