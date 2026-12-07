@@ -21,10 +21,15 @@
     try { localStorage.setItem('shelf.localToken', localToken); } catch (e) {}
   }
   // The node is started from here (startMode "manual") so it can be handed the token.
+  // Only once per process: Node is still running when Android recreates this screen, and
+  // starting it a second time crashes the whole app (see ShelfNativePlugin.claimNodeStart).
   var startNode = function () {
     var N = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorNodeJS;
-    if (!N) return setTimeout(startNode, 50);
-    N.start({ env: { SHELF_LOCAL_TOKEN: localToken } }).catch(function () { /* already running */ });
+    var S = Native();
+    if (!N || !S) return setTimeout(startNode, 50);
+    S.claimNodeStart().then(function (r) {
+      if (r && r.first) N.start({ env: { SHELF_LOCAL_TOKEN: localToken } }).catch(function () { /* already running */ });
+    });
   };
   startNode();
   window.shelf = {

@@ -70,6 +70,9 @@ const gradlePath = 'android/app/build.gradle';
 let g = readFileSync(gradlePath, 'utf8');
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 g = g.replace(/versionName "[^"]*"/, `versionName "${version}"`);
+// Android installs an update only over a lower versionCode: derive it from the version (0.1.1 -> 101).
+const [maj, min, pat] = version.split('.').map(Number);
+g = g.replace(/versionCode \d+/, `versionCode ${maj * 10000 + min * 100 + pat}`);
 if (!g.includes('shelfSigning')) {
   g = g.replace(
     'android {',

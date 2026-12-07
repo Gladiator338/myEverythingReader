@@ -1,6 +1,6 @@
 {
   "name": "@shelfsync/desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "ShelfSync desktop app: hosts this computer's books and serves the reader to your other devices.",
   "type": "module",

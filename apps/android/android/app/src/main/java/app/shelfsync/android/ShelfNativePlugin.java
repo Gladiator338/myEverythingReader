@@ -14,6 +14,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Native pieces the web UI can't do itself:
@@ -25,6 +26,24 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "ShelfNative")
 public class ShelfNativePlugin extends Plugin {
     private WifiManager.MulticastLock multicastLock;
+
+    /**
+     * Node can be started once per process, and a second start crashes it (SIGTRAP in node::Start).
+     * capacitor-nodejs only remembers "started" per plugin instance, and the plugin is recreated
+     * with the activity: whenever Android recreates the screen (returning from the file picker or
+     * the permission screen on phones that reclaim background activities, or reopening the app
+     * while its sharing service keeps the process alive), the web view would start Node again.
+     * This flag lives as long as the process does, exactly like Node.
+     */
+    private static final AtomicBoolean nodeClaimed = new AtomicBoolean(false);
+
+    /** True for exactly one caller per process: that caller starts Node. */
+    @PluginMethod
+    public void claimNodeStart(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("first", nodeClaimed.compareAndSet(false, true));
+        call.resolve(ret);
+    }
 
     @Override
     public void load() {
