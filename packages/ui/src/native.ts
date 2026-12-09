@@ -10,6 +10,14 @@ export interface NativeBridge {
   speak?(text: string, opts: { rate: number; voice?: string }): Promise<void>;
   stopSpeaking?(): Promise<void>;
   voices?(): Promise<{ id: string; name: string; lang: string }[]>;
+  /** The desktop's mini reader, docked in a bottom corner of the screen. `loc` is a ?loc= value. */
+  mini?: {
+    /** dock a book (or the last one read) in the corner, hiding the main window */
+    show(bookId?: string, loc?: string): void;
+    /** open a book (or the library) in the main window, hiding the mini reader */
+    expand(bookId?: string, loc?: string): void;
+    hide(): void;
+  };
 }
 declare global {
   interface Window {

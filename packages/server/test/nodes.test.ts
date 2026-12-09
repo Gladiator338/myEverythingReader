@@ -219,7 +219,7 @@ describe('backup import and offline copies', () => {
     link(B, A);
     await B.peers.tick();
     const id = A.library.catalog().find((b) => b.format === 'pdf')!.id;
-    await post(B, `/api/offline/${id}`, {});
+    await post(B, `/api/offline/${id}?wait=1`, {});
     const lib = await json<LibraryResponse>(B, '/api/library');
     const e = lib.books.find((b) => b.id === id)!;
     expect(e.local).toBe(true);
@@ -234,6 +234,27 @@ describe('backup import and offline copies', () => {
     // a book that's really in a folder can't be "removed" this way
     const own = B.library.catalog()[0].id;
     expect((await call(B, `/api/offline/${own}`, { method: 'DELETE' })).status).toBe(400);
+  });
+
+  it('downloads in the background and reports progress until the copy is in the library', async () => {
+    const id = A.library.catalog().find((b) => b.format === 'pdf')!.id;
+    const r = await post<{ started?: boolean }>(B, `/api/offline/${id}`, {});
+    expect(r.started).toBe(true);
+    let seen: { id: string; received: number; total: number; error?: string }[] = [];
+    for (let i = 0; i < 100 && !B.library.get(id); i++) {
+      seen = await json(B, '/api/offline');
+      expect(seen.every((j) => !j.error)).toBe(true);
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    expect(B.library.get(id)?.offline).toBe(true);
+    expect(await json(B, '/api/offline')).toEqual([]); // finished jobs are dropped
+    expect(seen.every((j) => j.id === id && j.total === big.length)).toBe(true);
+    await call(B, `/api/offline/${id}`, { method: 'DELETE' });
+  });
+
+  it('says so when no online device has the book', async () => {
+    const res = await call(B, '/api/offline/0123456789abcdef0123456789abcdef', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    expect(res.status).toBe(404);
   });
 });
 

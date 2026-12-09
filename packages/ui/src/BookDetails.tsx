@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { BookMeta, LibraryEntry, LibraryResponse, ReadingStatus } from '@shelfsync/core';
 import { annotationsOf } from './annotations.ts';
-import { api } from './api.ts';
+import { api, downloadText, startDownload, useDownloads } from './api.ts';
 import { FORMAT_LABEL, STATUS_LABEL, coverUrl, shelfMembers, shelvesOf, statusOf } from './Library.tsx';
 import { native } from './native.ts';
 
@@ -34,6 +34,7 @@ export default function BookDetails({ book, data, onClose, onOpen }: { book: Lib
   const holders = book.holders.map((h) => (h === data.self.nodeId ? 'This device' : data.peers.find((p) => p.nodeId === h)?.name ?? 'Unknown device'));
   const isApp = !!native();
   const cover = coverUrl(book);
+  const job = useDownloads().get(book.id);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -90,8 +91,13 @@ export default function BookDetails({ book, data, onClose, onOpen }: { book: Lib
                 {book.state.progress ? 'Continue reading' : 'Read'}
               </button>
               {isApp && !book.local && (
-                <button className="ghost" disabled={busy || !book.available} onClick={() => void run(() => api.offline(book.id, true), 'Downloaded. You can read it without the other device.')}>
-                  ⇩ Download for offline
+                <button
+                  className="ghost"
+                  disabled={busy || !book.available || (!!job && !job.error)}
+                  title={`Keep a copy on this device (${fmtSize(book.size)}), to read it when ${holders.join(', ')} is away`}
+                  onClick={() => void run(() => startDownload(book.id), 'Downloading. You can close this; it carries on.')}
+                >
+                  {job && !job.error ? `Downloading… ${downloadText(job)}` : '⇩ Download for offline'}
                 </button>
               )}
               {isApp && book.offline && (
@@ -103,7 +109,13 @@ export default function BookDetails({ book, data, onClose, onOpen }: { book: Lib
           </div>
         </div>
 
-        {msg && <div className={`notice ${msg.ok ? 'ok' : 'err'}`}>{msg.text}</div>}
+        {job?.error ? (
+          <div className="notice err">Couldn't download: {job.error}</div>
+        ) : book.offline && msg?.text.startsWith('Downloading') ? (
+          <div className="notice ok">Downloaded. You can read it without the other device.</div>
+        ) : (
+          msg && <div className={`notice ${msg.ok ? 'ok' : 'err'}`}>{msg.text}</div>
+        )}
 
         <div className="details-grid">
           <label>

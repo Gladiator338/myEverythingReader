@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react';
 import { useMemo, useState } from 'react';
 import type { BookFormat, LibraryEntry, LibraryResponse, ReadingStatus, Shelf } from '@shelfsync/core';
-import { api, blobUrl, bookUrl } from './api.ts';
+import { api, blobUrl, bookUrl, downloadText, startDownload, useDownloads, type DownloadJob } from './api.ts';
+import { native } from './native.ts';
 import { newId } from './annotations.ts';
 
 export const FORMAT_LABEL: Record<BookFormat, string> = { epub: 'EPUB', pdf: 'PDF', cbz: 'Comic', cbr: 'Comic', txt: 'Text', md: 'Markdown' };
@@ -119,6 +120,9 @@ export default function Library({ data, onOpen, onDetails }: { data: LibraryResp
     });
   const [showFilters, setShowFilters] = useState(false);
   const open = (b: LibraryEntry) => (selecting ? toggle(b.id) : b.available && onOpen(b));
+  const downloads = useDownloads();
+  // selected books this device could keep a copy of
+  const downloadable = native() ? data.books.filter((b) => selected.has(b.id) && !b.local && b.available && !downloads.has(b.id)) : [];
 
   const newShelf = async (bookIds: string[] = []) => {
     const name = prompt('Name of the new shelf')?.trim();
@@ -139,9 +143,9 @@ export default function Library({ data, onOpen, onDetails }: { data: LibraryResp
     setSelected(new Set());
   };
 
-  const card = (b: LibraryEntry) => <BookCard key={b.id} book={b} names={names} onOpen={open} onDetails={onDetails} selecting={selecting} selected={selected.has(b.id)} />;
-  const featured = (b: LibraryEntry) => <BookCard key={b.id} featured book={b} names={names} onOpen={open} onDetails={onDetails} selecting={selecting} selected={selected.has(b.id)} />;
-  const row = (b: LibraryEntry) => <BookRow key={b.id} book={b} names={names} onOpen={open} onDetails={onDetails} selecting={selecting} selected={selected.has(b.id)} />;
+  const card = (b: LibraryEntry) => <BookCard key={b.id} book={b} names={names} onOpen={open} onDetails={onDetails} selecting={selecting} selected={selected.has(b.id)} job={downloads.get(b.id)} />;
+  const featured = (b: LibraryEntry) => <BookCard key={b.id} featured book={b} names={names} onOpen={open} onDetails={onDetails} selecting={selecting} selected={selected.has(b.id)} job={downloads.get(b.id)} />;
+  const row = (b: LibraryEntry) => <BookRow key={b.id} book={b} names={names} onOpen={open} onDetails={onDetails} selecting={selecting} selected={selected.has(b.id)} job={downloads.get(b.id)} />;
 
   if (data.books.length === 0) {
     return (
@@ -284,6 +288,20 @@ export default function Library({ data, onOpen, onDetails }: { data: LibraryResp
               <option value="finished">Finished</option>
               <option value="clear">Clear status</option>
             </select>
+            {native() && (
+              <button
+                className="ghost"
+                disabled={!downloadable.length}
+                title="Keep copies on this device, to read them when the device that has them is away"
+                onClick={async () => {
+                  await startDownload(...downloadable.map((b) => b.id));
+                  setSelecting(false);
+                  setSelected(new Set());
+                }}
+              >
+                ⇩ Download for offline{downloadable.length ? ` (${downloadable.length})` : ''}
+              </button>
+            )}
             {shelf !== 'all' && (
               <button
                 className="ghost"
@@ -338,6 +356,8 @@ interface CardProps {
   selected: boolean;
   /** Continue reading: a larger cover, and where you are */
   featured?: boolean;
+  /** being downloaded to this device */
+  job?: DownloadJob;
 }
 
 function whereText(book: LibraryEntry, names: CardProps['names']) {
@@ -381,13 +401,13 @@ function Cover({ book }: { book: LibraryEntry }) {
  * One short line about a book: its format, "Want to read", and where it lives when that
  * isn't simply this device (finished books already carry the seal on the cover).
  */
-function detailLine(book: LibraryEntry, where: string) {
+function detailLine(book: LibraryEntry, where: string, job?: DownloadJob) {
   const st = statusOf(book);
-  const place = book.local && !book.offline ? '' : book.offline ? 'downloaded' : `on ${where}`;
+  const place = job ? (job.error ? 'download failed' : `downloading ${downloadText(job)}`) : book.local && !book.offline ? '' : book.offline ? 'downloaded' : `on ${where}`;
   return [FORMAT_LABEL[book.format], st === 'want' ? 'want to read' : '', place].filter(Boolean).join(', ');
 }
 
-function BookCard({ book, names, onOpen, onDetails, selecting, selected, featured }: CardProps) {
+function BookCard({ book, names, onOpen, onDetails, selecting, selected, featured, job }: CardProps) {
   const progress = book.state.progress?.value;
   const pct = progress?.percent;
   const where = whereText(book, names);
@@ -401,17 +421,17 @@ function BookCard({ book, names, onOpen, onDetails, selecting, selected, feature
         {pct != null && !featured && <span className="sr-only">{place}</span>}
       </button>
       <div className="card-sub-row">
-        <div className="card-sub">{featured ? place : (book.author ?? detailLine(book, where))}</div>
+        <div className="card-sub">{featured ? place : (book.author ?? detailLine(book, where, job))}</div>
         <button className="ghost tiny more" onClick={() => onDetails(book)} aria-label={`Details for ${book.title}`}>
           ⋯
         </button>
       </div>
-      {!featured && book.author && <div className="card-sub">{detailLine(book, where)}</div>}
+      {!featured && book.author && <div className="card-sub">{detailLine(book, where, job)}</div>}
     </div>
   );
 }
 
-function BookRow({ book, names, onOpen, onDetails, selecting, selected }: CardProps) {
+function BookRow({ book, names, onOpen, onDetails, selecting, selected, job }: CardProps) {
   const pct = book.state.progress?.value.percent;
   const st = statusOf(book);
   return (
@@ -429,7 +449,7 @@ function BookRow({ book, names, onOpen, onDetails, selecting, selected }: CardPr
         </div>
         <span className="muted hide-sm">{FORMAT_LABEL[book.format]}</span>
         <span className="muted hide-sm">{st ? STATUS_LABEL[st] : ''}</span>
-        <span className="muted hide-sm">{whereText(book, names)}</span>
+        <span className="muted hide-sm">{job ? (job.error ? 'Download failed' : `Downloading ${downloadText(job)}`) : whereText(book, names)}</span>
         <span className="num">{pct != null ? `${Math.round(pct * 100)}%` : ''}</span>
       </button>
       <button className="ghost tiny" onClick={() => onDetails(book)} aria-label="Details">

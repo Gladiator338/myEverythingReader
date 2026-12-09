@@ -202,6 +202,33 @@ img, svg { max-width: 100%; }
           cb.current.onSelection?.(null);
         });
         await r.display(initial?.kind === 'epub' ? initial.cfi : undefined);
+        // epub.js measures where the saved spot is before the book's fonts and our margins have
+        // settled, and lands short of it (a spread early, or paragraphs up when scrolling).
+        // Once they have, go there again.
+        if (initial?.kind === 'epub') {
+          const c = (r.getContents() as unknown as EpubContents[])[0];
+          await c?.document.fonts?.ready;
+          await new Promise((ok) => requestAnimationFrame(ok));
+          if (cancelled) return;
+          if (prefs.epubFlow !== 'scrolled') await r.display(initial.cfi);
+          else {
+            // scrolled: epub.js's own jump is off here too, so scroll the spot to the top. In a
+            // window that was just shown the first scroll may not take yet: retry for a moment.
+            const scroller = (r as unknown as { manager?: { container?: HTMLElement } }).manager?.container;
+            for (let i = 0; i < 30 && scroller && !cancelled; i++) {
+              try {
+                const frame = c.window.frameElement?.getBoundingClientRect();
+                const spot = c.range(initial.cfi).getBoundingClientRect();
+                const by = (frame?.top ?? 0) + spot.top - scroller.getBoundingClientRect().top;
+                if (Math.abs(by) < 2) break;
+                scroller.scrollTop += by;
+              } catch {
+                break; // a CFI this chapter can't resolve: keep where epub.js put us
+              }
+              await new Promise((ok) => setTimeout(ok, 50));
+            }
+          }
+        }
         drawAnnotations();
 
         const nav = await b.loaded.navigation;

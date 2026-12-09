@@ -27,7 +27,8 @@ Formats: **EPUB, PDF, CBZ/CBR comics, TXT, Markdown**.
   - Status: Want to read, Reading, Finished (set automatically at the end of a book).
   - Shelves, multi-select, sort, and grid, list or series views.
   - **Settings → Your data:** export everything (progress, highlights, shelves, details, themes) to one JSON file, and import it again.
-- **Offline (desktop and Android apps):** "Download for offline" in a book's details copies a book from another device, so you can read it after leaving the network. Progress made offline syncs when you're back.
+- **Mini reader (desktop):** keep reading in a small window docked in a bottom corner of the screen, above the Dock or taskbar. It stays on top and scrolls in place. On a Mac it doesn't take focus from the app you're working in. **⤢** opens the same spot in the main window, and **⧉** in the reader sends the book back to the corner. Drag the window to the other side and it snaps to that corner. The tray menu shows or hides it and picks the corner. It remembers its size and corner, and follows a Dock that's hidden or moved, or a screen that's added or removed.
+- **Offline (desktop and Android apps):** keep a copy of a book from another device on this one (phone to computer or computer to phone), so you can read it after leaving the network. Use **⇩** in the reader, "Download for offline" in a book's details, or Select several books in the library. Downloads run in the background with progress shown, so a large book doesn't need the page kept open. Each copy is checked against the original. Progress made offline syncs when you're back. "Remove download" deletes the copy.
 - **Installable web app** where the browser allows it (`localhost` or HTTPS). Plain `http://<ip>` addresses on a LAN can't use service workers, so there the site just works online.
 
 ## How it works
@@ -99,6 +100,8 @@ cd apps/desktop
 npm start            # builds UI + node, launches Electron
 npm run dist         # installer via electron-builder
 ```
+
+The tray menu's **Mini reader** item docks the book you read last in a corner of the screen (see Features).
 
 Closing the window keeps the node running in the tray, so your other devices can still read this computer's books. Choose **Quit (stop sharing)** from the tray menu to stop it.
 

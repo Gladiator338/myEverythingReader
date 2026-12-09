@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { join, parse as parsePath, resolve as resolvePath } from 'node:path';
 import { homedir, networkInterfaces, platform } from 'node:os';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
@@ -548,18 +548,28 @@ export async function createNode(opts: NodeOptions) {
   });
 
   // ---- offline copies (apps) -------------------------------------------------
-  const downloading = new Map<string, Promise<void>>();
-  async function downloadCopy(id: string) {
+  // A download runs in the background: a big book over Wi-Fi can take longer than any HTTP
+  // request may stay open. GET /api/offline lists what's downloading, with progress.
+  type Job = { received: number; total: number; error?: string; done: Promise<void> };
+  const jobs = new Map<string, Job>();
+  async function downloadCopy(id: string, job: Job) {
     const peer = peers.holderOf(id);
     const info = peers.catalogs().flatMap((c) => c.catalog).find((b) => b.id === id);
     if (!peer || !info) throw Object.assign(new Error('no online device has this book'), { statusCode: 404 });
-    const res = await peers.peerFetch(peer.address, `/api/books/${encodeURIComponent(id)}/file`, {}, 10 * 60_000);
+    job.total = info.size;
+    const res = await peers.peerFetch(peer.address, `/api/books/${encodeURIComponent(id)}/file`, {}, 60 * 60_000);
     if (!res.ok || !res.body) throw Object.assign(new Error(`${peer.name} could not send the book (${res.status})`), { statusCode: 502 });
     const safe = info.title.replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').slice(0, 80).trim() || 'book';
     const dest = join(library.offlineDir, `${safe} [${id.slice(0, 8)}].${info.format}`);
     const tmp = `${dest}.part`;
+    const count = new Transform({
+      transform(chunk: Buffer, _enc, done) {
+        job.received += chunk.length;
+        done(null, chunk);
+      },
+    });
     try {
-      await pipeline(Readable.fromWeb(res.body as never), createWriteStream(tmp));
+      await pipeline(Readable.fromWeb(res.body as never), count, createWriteStream(tmp));
       const st = await stat(tmp);
       if ((await partialHash(tmp, st.size)) !== id) throw Object.assign(new Error('the downloaded copy did not match; try again'), { statusCode: 502 });
       await rename(tmp, dest);
@@ -568,16 +578,32 @@ export async function createNode(opts: NodeOptions) {
     }
     await library.scan();
   }
-  app.post<{ Params: { id: string } }>('/api/offline/:id', async (req, reply) => {
+  /** Start (or join) the download of a book from whichever device holds it. */
+  function startDownload(id: string): Job {
+    const running = jobs.get(id);
+    if (running && !running.error) return running;
+    const job = { received: 0, total: 0 } as Job;
+    job.done = downloadCopy(id, job).then(
+      () => void jobs.delete(id),
+      (e: Error & { statusCode?: number }) => {
+        job.error = e.message;
+        setTimeout(() => jobs.get(id) === job && jobs.delete(id), 5 * 60_000); // let the UI show why, then forget
+        throw e;
+      },
+    );
+    job.done.catch(() => {}); // reported through GET /api/offline
+    jobs.set(id, job);
+    return job;
+  }
+  app.get('/api/offline', async () => [...jobs].map(([id, j]) => ({ id, received: j.received, total: j.total, error: j.error })));
+  app.post<{ Params: { id: string }; Querystring: { wait?: string } }>('/api/offline/:id', async (req, reply) => {
     const { id } = req.params;
     if (library.get(id)) return { ok: true, already: true };
-    let p = downloading.get(id);
-    if (!p) {
-      p = downloadCopy(id).finally(() => downloading.delete(id));
-      downloading.set(id, p);
-    }
+    if (!peers.holderOf(id)) return reply.code(404).send({ error: 'no online device has this book' });
+    const job = startDownload(id);
+    if (!req.query.wait) return { ok: true, started: true };
     try {
-      await p;
+      await job.done;
       return { ok: true };
     } catch (e) {
       return reply.code((e as { statusCode?: number }).statusCode ?? 500).send({ error: (e as Error).message });

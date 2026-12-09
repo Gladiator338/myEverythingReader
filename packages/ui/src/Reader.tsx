@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Anchor, Annotation, BookState, FontsState, HighlightColor, LibraryEntry, Locator, NodeInfo, Progress, ThemesState } from '@shelfsync/core';
-import { annotationsOf, download, exportFiles, newId } from './annotations.ts';
-import { api, deviceLabel, nodeOrigin, useLive } from './api.ts';
+import { annotationsOf, download, exportFiles, locatorParam, newId } from './annotations.ts';
+import { api, deviceLabel, downloadText, nodeOrigin, startDownload, useDownloads, useLive } from './api.ts';
+import { native } from './native.ts';
 import { allThemes, liveFonts, themeVars, useActiveTheme, usePrefs } from './themes.ts';
 import { chunks, speak, stopSpeaking, ttsAvailable, voices, type Voice } from './tts.ts';
 import ZoomView from './ZoomView.tsx';
@@ -22,6 +23,8 @@ export default function Reader({
   themes,
   fonts,
   initialAnchor,
+  initialLocator,
+  mini = false,
   onClose,
 }: {
   book: LibraryEntry;
@@ -29,10 +32,21 @@ export default function Reader({
   themes: ThemesState;
   fonts: FontsState;
   initialAnchor?: Anchor;
+  /** start here instead of the saved progress (handed over from the mini or full reader) */
+  initialLocator?: Locator;
+  /** the desktop's docked corner reader: scrolls in place, no toolbars */
+  mini?: boolean;
   onClose(): void;
 }) {
   const handle = useRef<ReaderHandle>(null);
-  const [prefs, setPrefs] = usePrefs();
+  const [savedPrefs, setPrefs] = usePrefs();
+  // The mini reader always scrolls, whatever this device uses for the full reader.
+  const prefs = useMemo(
+    () => (mini ? { ...savedPrefs, epubFlow: 'scrolled' as const, pdfMode: 'scroll' as const, comicFit: 'width' as const, tapZone: 0, tapCenterToggles: false } : savedPrefs),
+    [mini, savedPrefs],
+  );
+  const dock = native()?.mini;
+  const job = useDownloads().get(book.id);
   const { id: themeId, theme } = useActiveTheme(themes);
   const fontList = useMemo(() => liveFonts(fonts), [fonts]);
   const [toc, setToc] = useState<TocItem[]>([]);
@@ -51,7 +65,7 @@ export default function Reader({
   const highlights = useMemo(() => annotations.filter(([, a]) => a.kind !== 'bookmark'), [annotations]);
   const bookmarks = useMemo(() => annotations.filter(([, a]) => a.kind === 'bookmark'), [annotations]);
 
-  const initial = useRef(initialAnchor?.kind === 'epub' ? ({ kind: 'epub', cfi: initialAnchor.cfi } as Locator) : book.state.progress?.value.locator).current;
+  const initial = useRef(initialLocator ?? (initialAnchor?.kind === 'epub' ? ({ kind: 'epub', cfi: initialAnchor.cfi } as Locator) : book.state.progress?.value.locator)).current;
   const current = useRef<Locator | undefined>(initial);
   const lastSent = useRef<Locator | undefined>(initial);
   const percentRef = useRef(where.percent);
@@ -79,20 +93,33 @@ export default function Reader({
     pending.current = undefined;
     save();
   };
-  const save = () => {
+  const save = (): Promise<unknown> => {
     const locator = current.current;
     const percent = percentRef.current;
-    if (!locator || (sameLocator(locator, lastSent.current) && percent === lastPercent.current)) return;
+    if (!locator || (sameLocator(locator, lastSent.current) && percent === lastPercent.current)) return Promise.resolve();
     lastSent.current = locator;
     lastPercent.current = percent;
     const finished = percent >= 0.995;
-    void api
+    return api
       .write(book.id, 'progress', { locator, percent, finished, deviceName: myLabel })
       .then(() => {
         if (finished && state.status?.value !== 'finished') return api.write(book.id, 'status', 'finished');
       })
       .catch(() => (lastSent.current = undefined)); // retry with the next page turn
   };
+  /** Save now and say where we are, to continue in the other (mini or full) reader. */
+  const handOver = async () => {
+    window.clearTimeout(pending.current);
+    pending.current = undefined;
+    await save();
+    return current.current ? locatorParam(current.current) : undefined;
+  };
+  const expand = () => void handOver().then((loc) => dock?.expand(book.id, loc));
+  const toCorner = () =>
+    void handOver().then((loc) => {
+      dock?.show(book.id, loc);
+      onClose();
+    });
 
   const onLocation = (locator: Locator, reported: number, label?: string) => {
     const percent = Number.isFinite(reported) ? reported : percentRef.current;
@@ -216,6 +243,7 @@ export default function Reader({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
+      if (mini && !['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', 'Escape'].includes(e.key)) return; // the rest needs the full reader
       if (['ArrowRight', 'PageDown'].includes(e.key) || (e.key === ' ' && book.format !== 'txt' && book.format !== 'md')) {
         e.preventDefault();
         next();
@@ -263,39 +291,69 @@ export default function Reader({
   const zone = prefs.tapZone;
 
   return (
-    <div className={`reader ${immersive ? 'immersive' : ''}`} style={themeVars(theme)}>
-      <header className="reader-bar">
-        <button className="ghost" onClick={onClose} aria-label="Back to library">
-          ← <span className="hide-sm">Library</span>
-        </button>
-        <div className="reader-title" title={book.title}>
-          {book.title}
-        </div>
-        <div className="reader-tools">
-          <button className={`ghost ${panel === 'toc' ? 'on' : ''}`} onClick={() => setPanel(panel === 'toc' ? null : 'toc')} title="Contents (t)" disabled={!toc.length}>
-            ☰
+    <div className={`reader ${immersive ? 'immersive' : ''} ${mini ? 'mini' : ''}`} style={themeVars(theme)}>
+      {mini ? (
+        <header className="reader-bar mini-drag">
+          <div className="mini-title" title={book.title}>
+            {book.title}
+          </div>
+          <span className="mini-pct">{Math.round(where.percent * 100)}%</span>
+          <button className="ghost" onClick={expand} title="Open in the full reader" aria-label="Open in the full reader">
+            ⤢
           </button>
-          {book.format !== 'cbz' && book.format !== 'cbr' && (
-            <button className={`ghost ${panel === 'search' ? 'on' : ''}`} onClick={() => setPanel(panel === 'search' ? null : 'search')} title="Search in book (/)">
-              ⌕
+          <button className="ghost" onClick={onClose} title="Hide the mini reader" aria-label="Hide the mini reader">
+            ✕
+          </button>
+        </header>
+      ) : (
+        <header className="reader-bar">
+          <button className="ghost" onClick={onClose} aria-label="Back to library">
+            ← <span className="hide-sm">Library</span>
+          </button>
+          <div className="reader-title" title={book.title}>
+            {book.title}
+          </div>
+          <div className="reader-tools">
+            <button className={`ghost ${panel === 'toc' ? 'on' : ''}`} onClick={() => setPanel(panel === 'toc' ? null : 'toc')} title="Contents (t)" disabled={!toc.length}>
+              ☰
             </button>
-          )}
-          <button className={`ghost ${panel === 'notes' ? 'on' : ''}`} onClick={() => setPanel(panel === 'notes' ? null : 'notes')} title="Highlights & bookmarks (n)">
-            ✎{annotations.length ? <sup>{annotations.length}</sup> : null}
-          </button>
-          <button className={`ghost ${currentBookmark ? 'on' : ''}`} onClick={toggleBookmark} title="Bookmark this page (b)">
-            {currentBookmark ? '★' : '☆'}
-          </button>
-          {ttsAvailable() && book.format !== 'cbz' && book.format !== 'cbr' && (
-            <button className={`ghost ${speaking ? 'on' : ''}`} onClick={() => (speaking ? stop() : void startSpeaking())} title="Read aloud">
-              {speaking ? '■' : '🔊'}
+            {book.format !== 'cbz' && book.format !== 'cbr' && (
+              <button className={`ghost ${panel === 'search' ? 'on' : ''}`} onClick={() => setPanel(panel === 'search' ? null : 'search')} title="Search in book (/)">
+                ⌕
+              </button>
+            )}
+            <button className={`ghost ${panel === 'notes' ? 'on' : ''}`} onClick={() => setPanel(panel === 'notes' ? null : 'notes')} title="Highlights & bookmarks (n)">
+              ✎{annotations.length ? <sup>{annotations.length}</sup> : null}
             </button>
-          )}
-          <button className={`ghost ${showDisplay ? 'on' : ''}`} onClick={() => setShowDisplay((v) => !v)} title="Display settings">
-            Aa
-          </button>
-        </div>
-      </header>
+            <button className={`ghost ${currentBookmark ? 'on' : ''}`} onClick={toggleBookmark} title="Bookmark this page (b)">
+              {currentBookmark ? '★' : '☆'}
+            </button>
+            {ttsAvailable() && book.format !== 'cbz' && book.format !== 'cbr' && (
+              <button className={`ghost ${speaking ? 'on' : ''}`} onClick={() => (speaking ? stop() : void startSpeaking())} title="Read aloud">
+                {speaking ? '■' : '🔊'}
+              </button>
+            )}
+            <button className={`ghost ${showDisplay ? 'on' : ''}`} onClick={() => setShowDisplay((v) => !v)} title="Display settings">
+              Aa
+            </button>
+            {native() && !book.local && (
+              <button
+                className={`ghost ${job && !job.error ? 'on' : ''}`}
+                onClick={() => void startDownload(book.id).catch((e: Error) => setError(`Couldn't download: ${e.message}`))}
+                disabled={!!job && !job.error}
+                title={job?.error ? `Download failed: ${job.error}. Try again?` : job ? 'Downloading to this device' : 'Download to this device, to read it when the device that has it is away'}
+              >
+                {job && !job.error ? downloadText(job) : '⇩'}
+              </button>
+            )}
+            {dock && (
+              <button className="ghost hide-sm" onClick={toCorner} title="Keep reading in a small window in the corner of the screen">
+                ⧉
+              </button>
+            )}
+          </div>
+        </header>
+      )}
 
       {showDisplay && (
         <DisplaySettings format={book.format} themes={themes} themeId={themeId} onClose={() => setShowDisplay(false)} voices={voiceList} onLoadVoices={() => voices().then(setVoiceList)} />
@@ -458,18 +516,20 @@ export default function Reader({
         </div>
       )}
 
-      <footer className="reader-foot">
-        <div className="progress">
-          <div style={{ width: `${Math.round(where.percent * 100)}%` }} />
-        </div>
-        <span>
-          {where.label ? `${where.label} · ` : ''}
-          {Math.round(where.percent * 100)}%
-        </span>
-        <button className="ghost tiny" onClick={() => setHelp(true)} title="Keyboard shortcuts (?)">
-          ?
-        </button>
-      </footer>
+      {!mini && (
+        <footer className="reader-foot">
+          <div className="progress">
+            <div style={{ width: `${Math.round(where.percent * 100)}%` }} />
+          </div>
+          <span>
+            {where.label ? `${where.label} · ` : ''}
+            {Math.round(where.percent * 100)}%
+          </span>
+          <button className="ghost tiny" onClick={() => setHelp(true)} title="Keyboard shortcuts (?)">
+            ?
+          </button>
+        </footer>
+      )}
     </div>
   );
 }

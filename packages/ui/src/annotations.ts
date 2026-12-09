@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import type { Anchor, Annotation, BookState, LibraryEntry } from '@shelfsync/core';
+import type { Anchor, Annotation, BookState, LibraryEntry, Locator } from '@shelfsync/core';
 import type { AnnotationEntry } from './readers/types.ts';
 
 export function annotationsOf(state: BookState): AnnotationEntry[] {
@@ -15,6 +15,22 @@ export const newId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 20);
 
 const b64url = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = (s: string) => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
+
+/** A reading position carried in a URL (?loc=), used to hand a book between the mini and full reader. */
+export const locatorParam = (loc: Locator) => b64url(JSON.stringify(loc));
+export function parseLocatorParam(hash: string): Locator | undefined {
+  const v = hash.match(/[?&]loc=([\w-]+)/)?.[1];
+  if (!v) return undefined;
+  try {
+    const l = JSON.parse(unb64url(v)) as Locator;
+    if (l?.kind === 'epub' && typeof l.cfi === 'string') return l;
+    if (l?.kind === 'page' && Number.isFinite(l.page)) return l;
+    if (l?.kind === 'scroll' && Number.isFinite(l.fraction)) return l;
+  } catch {
+    /* not ours */
+  }
+  return undefined;
+}
 
 export const deepLinkHash = (bookId: string, anchor: Anchor) => `#/read/${bookId}?at=${b64url(JSON.stringify(anchor))}`;
 export function parseDeepLink(hash: string): Anchor | undefined {

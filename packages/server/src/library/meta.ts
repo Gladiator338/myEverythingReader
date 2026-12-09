@@ -26,7 +26,11 @@ export const IMAGE_TYPES: Record<string, string> = {
 export const imageType = (name: string) => IMAGE_TYPES[extname(name).toLowerCase()] ?? 'application/octet-stream';
 
 export function titleFromFilename(path: string): string {
-  return basename(path, extname(path)).replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return basename(path, extname(path))
+    .replace(/ \[[0-9a-f]{8}\]$/, '') // the id a downloaded copy's file name carries
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**

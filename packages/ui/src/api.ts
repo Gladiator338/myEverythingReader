@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BlobRef, BookState, EntityState, LibraryResponse, LiveMessage, NodeInfo, PeerStatus } from '@shelfsync/core';
 
 /** '' when the node serves the UI (desktop, browsers); absolute inside the Android shell. */
@@ -64,8 +64,54 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, 'upload failed');
     return ((await res.json()) as { ref: BlobRef }).ref;
   },
+  /** Start downloading a copy of a book to this device (keep), or delete the downloaded copy. */
   offline: (id: string, keep: boolean) => req<{ ok: true }>(`/api/offline/${id}`, { method: keep ? 'POST' : 'DELETE' }),
+  /** Downloads in progress on this device. */
+  downloads: () => req<DownloadJob[]>('/api/offline'),
 };
+
+// ---- downloads for offline reading ----------------------------------------------
+// Only the apps keep copies. A download runs on this device's node; the UI just watches.
+
+export interface DownloadJob {
+  id: string;
+  received: number;
+  total: number;
+  /** why it failed (kept for a few minutes) */
+  error?: string;
+}
+let jobs: DownloadJob[] = [];
+const jobListeners = new Set<() => void>();
+let polling: number | undefined;
+async function pollDownloads() {
+  polling = -1;
+  try {
+    jobs = await api.downloads();
+  } catch {
+    /* node busy: try again */
+  }
+  for (const l of jobListeners) l();
+  polling = jobs.some((j) => !j.error) ? window.setTimeout(pollDownloads, 1000) : undefined;
+}
+/** Download a book (or several) to this device to read without the device that has it. */
+export async function startDownload(...ids: string[]) {
+  for (const id of ids) await api.offline(id, true);
+  if (polling === undefined) void pollDownloads();
+}
+/** This device's downloads in progress, by book id (empty outside the apps). */
+export function useDownloads(): Map<string, DownloadJob> {
+  const [, render] = useState(0);
+  useEffect(() => {
+    if (!window.shelf) return;
+    const l = () => render((n) => n + 1);
+    jobListeners.add(l);
+    if (polling === undefined) void pollDownloads();
+    return () => void jobListeners.delete(l);
+  }, []);
+  return useMemo(() => new Map(jobs.map((j) => [j.id, j])), [jobs]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+/** "42%" or "12 MB" for a download in progress. */
+export const downloadText = (j: DownloadJob) => (j.total ? `${Math.floor((j.received / j.total) * 100)}%` : `${Math.round(j.received / 1e6)} MB`);
 
 export const blobUrl = (ref: string) => withToken(`${API_BASE}/api/blobs/${ref}`);
 /** Absolute base URL of this device's node (for content inside EPUB iframes). */

@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import type { NodeInfo } from '@shelfsync/core';
-import { parseDeepLink } from './annotations.ts';
+import { parseDeepLink, parseLocatorParam } from './annotations.ts';
 import { api, useLibrary } from './api.ts';
 import AnnotationsHub from './AnnotationsHub.tsx';
 import BookDetails from './BookDetails.tsx';
 import Library from './Library.tsx';
+import Mini from './Mini.tsx';
 import Pair from './Pair.tsx';
 import Reader from './Reader.tsx';
 import Settings from './Settings.tsx';
 import { useFontFaces, useUiTheme } from './themes.ts';
 
-type Route = { page: 'library' } | { page: 'settings'; section?: string } | { page: 'annotations' } | { page: 'read'; id: string; hash: string };
+type Route = { page: 'library' } | { page: 'settings'; section?: string } | { page: 'annotations' } | { page: 'read'; id: string; hash: string } | { page: 'mini'; id?: string; hash: string };
 
 function parse(hash: string): Route {
   const m = hash.match(/^#\/read\/([\w-]+)/);
   if (m) return { page: 'read', id: m[1], hash };
+  const mini = hash.match(/^#\/mini(?:\/([\w-]+))?/);
+  if (mini) return { page: 'mini', id: mini[1], hash };
   const s = hash.match(/^#\/settings(?:\/(\w+))?/);
   if (s) return { page: 'settings', section: s[1] };
   if (hash.startsWith('#/annotations')) return { page: 'annotations' };
@@ -56,11 +59,12 @@ function Main({ role }: { role?: 'app' | 'browser' }) {
   const go = (hash: string) => (location.hash = hash);
 
   if (!data) return <div className="loading">{error ?? 'Loading library…'}</div>;
+  if (route.page === 'mini') return <Mini key={route.hash} data={data} id={route.id} at={parseLocatorParam(route.hash)} />;
   if (route.page === 'read') {
     const book = data.books.find((b) => b.id === route.id);
     if (!book) return <div className="loading">Book not found. <a href="#/">Back</a></div>;
     if (!book.available) return <div className="loading">The devices holding “{book.title}” are offline. <a href="#/">Back</a></div>;
-    return <Reader key={route.hash} book={book} self={data.self} themes={data.themes} fonts={data.fonts} initialAnchor={parseDeepLink(route.hash)} onClose={() => go('#/')} />;
+    return <Reader key={route.hash} book={book} self={data.self} themes={data.themes} fonts={data.fonts} initialAnchor={parseDeepLink(route.hash)} initialLocator={parseLocatorParam(route.hash)} onClose={() => go('#/')} />;
   }
 
   const detailsBook = details ? data.books.find((b) => b.id === details) : undefined;
